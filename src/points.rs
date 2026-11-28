@@ -191,6 +191,21 @@ impl Points {
     }
 }
 
+impl crate::kit::world_file::WorldText for Points {
+    fn from_text(text: &str) -> Option<Self> {
+        Some(Points::from_text(text))
+    }
+    fn to_text(&self) -> String {
+        Points::to_text(self)
+    }
+    fn dirty(&self) -> bool {
+        self.dirty
+    }
+    fn saved(&mut self) {
+        self.dirty = false;
+    }
+}
+
 /// Server tick: each player gets a few changes to the others' waypoints.
 pub fn server_tick(host: &mut dyn ServerHost, points: &mut Points) {
     let Some(token) = DOWN.get() else { return };
@@ -213,9 +228,7 @@ pub fn server_receive(list: List, cx: &mut dyn IPayloadContext) -> Result<(), St
     let host = cx.server_host().map_err(|e| format!("{e:?}"))?;
     let name = player.name(&*host).unwrap_or_default();
     let points: Vec<String> = list.points.into_iter().take(OWN_MAX * 2).collect();
-    crate::ground::with_points(|store| {
-        store.replace(player.uuid(), &name, points);
-    });
+    crate::ground::POINTS.with(|store| store.replace(player.uuid(), &name, points));
     Ok(())
 }
 

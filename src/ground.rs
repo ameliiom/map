@@ -13,13 +13,14 @@
 //! - **Shown** (client): a chunk from a friend fills ground this map has never seen; what this
 //!   client saw itself is never overwritten ([`crate::runtime::maps::Cache::insert_shared`]).
 use crate::kit::sync::lock;
+use crate::kit::world_file::{WorldData, WorldFile};
 use crate::runtime::Dimension;
 use crate::runtime::maps::Tile;
 use mod_api::{ClientHost, IPayloadContext, PayloadCodec, ServerHost, ToClient, ToServer, VarInt};
 #[allow(unused_imports)]
 use mod_api::prelude::*;
 use std::collections::{BTreeMap, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 /// A chunk's colours (16×16 RGBA) and surface heights (16×16 i16).
@@ -339,111 +340,52 @@ pub fn client_reset() {
 
 // ---- Server ----
 
-#[derive(Default)]
-struct Server {
-    /// The world folder the store belongs to.
-    world: Option<PathBuf>,
-    store: Store,
-    /// The world's shared waypoints (`points.rs`), kept and saved beside the ground.
-    points: crate::points::Points,
-}
-
-static SERVER: Mutex<Option<Server>> = Mutex::new(None);
-/// The shared waypoints' file in the world folder.
-const POINTS_FILE: &str = "map-shared-points.txt";
-
-/// The loaded world's shared waypoints, when a world is loaded.
-pub fn with_points(f: impl FnOnce(&mut crate::points::Points)) {
-    if let Some(server) = lock(&SERVER).as_mut()
-        && server.world.is_some()
-    {
-        f(&mut server.points);
+impl WorldData for Store {
+    fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        Store::from_bytes(bytes)
+    }
+    fn to_bytes(&self) -> Vec<u8> {
+        Store::to_bytes(self)
+    }
+    fn dirty(&self) -> bool {
+        self.dirty
+    }
+    fn saved(&mut self) {
+        self.dirty = false;
     }
 }
 
-/// Server tick: the shared waypoints' changes go down too.
-pub fn points_tick(host: &mut dyn ServerHost) {
-    if let Some(server) = lock(&SERVER).as_mut() {
-        crate::points::server_tick(host, &mut server.points);
-    }
-}
+/// The world's explored ground, and beside it the world's shared waypoints (`points.rs`): each its
+/// own file in the world folder, through Kit's world files (loaded with the first player, saved
+/// with the world, a file that doesn't read kept aside as `.broken`).
+static GROUND: WorldFile<Store> = WorldFile::new(FILE);
+pub static POINTS: WorldFile<crate::points::Points> = WorldFile::new("map-shared-points.txt");
 
-fn file(world: &Path) -> PathBuf {
-    world.join(FILE)
-}
-
-fn read(world: &Path) -> Store {
-    let path = file(world);
-    let Ok(bytes) = std::fs::read(&path) else { return Store::default() };
-    Store::from_bytes(&bytes).unwrap_or_else(|| {
-        eprintln!("[map] {} isn't a shared-ground file; kept aside as .broken", path.display());
-        let _ = std::fs::rename(&path, path.with_extension("bin.broken"));
-        Store::default()
-    })
-}
-
-fn write(world: &Path, store: &Store) -> std::io::Result<()> {
-    let path = file(world);
-    let tmp = path.with_extension("bin.tmp");
-    std::fs::write(&tmp, store.to_bytes())?;
-    std::fs::rename(&tmp, &path)
-}
-
-/// A player's file was read from `<world>/players/data`: the world's stores are loaded once, and
-/// the joining `player` is owed every shared waypoint again.
+/// A player's file was read from `<world>/players/data`: the world's files load once, and the
+/// joining `player` is owed every shared waypoint again.
 pub fn world(directory: &Path, player: u128) {
-    let Some(world) = directory.parent().and_then(Path::parent) else { return };
-    let mut server = lock(&SERVER);
-    let server = server.get_or_insert_with(Server::default);
-    if server.world.as_deref() != Some(world) {
-        save_into(server);
-        let points = std::fs::read_to_string(world.join(POINTS_FILE)).map(|t| crate::points::Points::from_text(&t)).unwrap_or_default();
-        *server = Server { world: Some(world.to_path_buf()), store: read(world), points };
-    }
-    server.points.joined(player);
+    GROUND.world(directory);
+    POINTS.world(directory);
+    POINTS.with(|points| points.joined(player));
 }
 
-fn save_into(server: &mut Server) {
-    let Some(world) = &server.world else { return };
-    if server.store.dirty {
-        match write(world, &server.store) {
-            Ok(()) => server.store.dirty = false,
-            Err(e) => eprintln!("[map] saving the shared ground: {e}"),
-        }
-    }
-    if server.points.dirty {
-        let path = world.join(POINTS_FILE);
-        let tmp = path.with_extension("txt.tmp");
-        match std::fs::write(&tmp, server.points.to_text()).and_then(|()| std::fs::rename(&tmp, &path)) {
-            Ok(()) => server.points.dirty = false,
-            Err(e) => eprintln!("[map] saving the shared waypoints: {e}"),
-        }
-    }
-}
-
-/// The world saved: so does the shared ground, when it changed.
+/// The world saved: so do the shared ground and waypoints, when they changed.
 pub fn save() {
-    if let Some(server) = lock(&SERVER).as_mut() {
-        save_into(server);
-    }
+    GROUND.save();
+    POINTS.save();
 }
 
 /// The server stops: saved, and forgotten for the next world.
 pub fn stop() {
-    if let Some(mut server) = lock(&SERVER).take() {
-        save_into(&mut server);
-    }
+    GROUND.stop();
+    POINTS.stop();
 }
 
 /// A chunk came up from a player.
 pub fn server_receive(chunk: Chunk, cx: &mut dyn IPayloadContext) -> Result<(), String> {
     let player = cx.player().map_err(|e| format!("{e:?}"))?;
     let Ok(d) = u8::try_from(chunk.dimension.0) else { return Ok(()) };
-    if let Some(server) = lock(&SERVER).as_mut()
-        && server.world.is_some()
-    {
-        server.store.put((d, chunk.x.0, chunk.z.0), player.uuid(), chunk.data);
-    }
+    GROUND.with(|store| store.put((d, chunk.x.0, chunk.z.0), player.uuid(), chunk.data));
     Ok(())
 }
 
@@ -451,24 +393,29 @@ pub fn server_receive(chunk: Chunk, cx: &mut dyn IPayloadContext) -> Result<(), 
 pub fn server_tick(host: &mut dyn ServerHost) {
     let Some(token) = DOWN.get() else { return };
     let players: Vec<_> = host.players().server_players();
-    let mut server = lock(&SERVER);
-    let Some(server) = server.as_mut() else { return };
-    for p in players {
-        let Some(d) = p.dimension(&*host).and_then(|id| code_of_id(&id.to_string())) else { continue };
-        let (chunks, scanned) = server.store.pending(p.uuid(), d, DOWN_PER_TICK);
-        let mut reached = scanned;
-        let mut sends = Vec::new();
-        for ((d, x, z), seq, data) in chunks {
-            sends.push((seq, Chunk { dimension: VarInt(i32::from(d)), x: VarInt(x), z: VarInt(z), data: data.to_vec() }));
-        }
-        for (seq, chunk) in sends {
-            if token.send(host, p, &chunk).is_err() {
-                reached = seq - 1;
-                break;
+    GROUND.with(|store| {
+        for p in players {
+            let Some(d) = p.dimension(&*host).and_then(|id| code_of_id(&id.to_string())) else { continue };
+            let (chunks, scanned) = store.pending(p.uuid(), d, DOWN_PER_TICK);
+            let mut reached = scanned;
+            let sends: Vec<_> = chunks
+                .into_iter()
+                .map(|((d, x, z), seq, data)| (seq, Chunk { dimension: VarInt(i32::from(d)), x: VarInt(x), z: VarInt(z), data: data.to_vec() }))
+                .collect();
+            for (seq, chunk) in sends {
+                if token.send(host, p, &chunk).is_err() {
+                    reached = seq - 1;
+                    break;
+                }
             }
+            store.sent(p.uuid(), d, reached);
         }
-        server.store.sent(p.uuid(), d, reached);
-    }
+    });
+}
+
+/// Server tick: the shared waypoints' changes go down too.
+pub fn points_tick(host: &mut dyn ServerHost) {
+    POINTS.with(|points| crate::points::server_tick(host, points));
 }
 
 #[cfg(test)]
