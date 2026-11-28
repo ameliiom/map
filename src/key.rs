@@ -7,18 +7,6 @@ fn on_map_key(
 ) {
     use crate::game::minimap_compat::MapAccess;
     use ::map::runtime;
-    if game.native_window()
-        && game.map_on(runtime::MOD_ID)
-        && game.mod_key(runtime::MOD_ID, "quick_minimap")
-            .is_some_and(|(bound, mods)| bound == key && (action != mod_api::KeyAction::Press || mods.bits & 7 == modifiers & 7))
-    {
-        crate::game::reworked_maps::quick_minimap_key(
-            action,
-            game.playing() && !runtime::text_input_active(),
-            game.map_option("quick_minimap_toggle") == Some(1),
-        );
-        return;
-    }
     if action != mod_api::KeyAction::Press
         || !game.native_window()
         || !game.map_on(runtime::MOD_ID)
@@ -41,7 +29,6 @@ fn on_map_key(
         (runtime::WORLD_MAP_KEY, runtime::ScreenRequest::Map),
         (runtime::WAYPOINTS_KEY, runtime::ScreenRequest::Waypoints),
         ("create_waypoint", runtime::ScreenRequest::Create),
-        ("map_settings", runtime::ScreenRequest::Settings),
     ]
     .into_iter()
     .find(|(id, _)| {
@@ -52,15 +39,11 @@ fn on_map_key(
         return;
     };
     if game.mod_screen() == Some(runtime::MOD_ID) {
-        if request == runtime::ScreenRequest::Settings {
-            runtime::request_screen(runtime::ScreenRequest::SettingsOverlay);
-            return;
-        }
-        if request == runtime::ScreenRequest::Create {
+        // One meaning per key: M and N open their screen, or close it when it is the one open
+        // (client.rs decides); R makes a waypoint in the world only, never at the map's pointer.
+        if request != runtime::ScreenRequest::Create {
             runtime::request_screen(request);
-            return;
         }
-        game.mod_screen_close(runtime::MOD_ID);
         return;
     }
     if !game.playing() || !crate::game::reworked_maps::check_map_item(game,matches!(request,runtime::ScreenRequest::Map)) {

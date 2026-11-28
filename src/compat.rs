@@ -148,9 +148,19 @@ impl MapAccess for Game<'_> {
         let light = self.world.light(x, y, z);
         Some((light & 15, light >> 4))
     }
+    // A setting Options > Mods > Map doesn't show reads its fixed value (`settings.rs`).
     fn map_option(&self, key: &str) -> Option<u8> {
         use horizon_client::mod_list::NativeSettingValue;
-        match setting(self, key)? {
+        use mod_api::SettingValue;
+        let Some(value) = setting(self, key) else {
+            return match ::map::settings::fixed(key)? {
+                SettingValue::Toggle(value) => Some(u8::from(value)),
+                SettingValue::Choice(index) => u8::try_from(index).ok(),
+                SettingValue::Range(value) => Some(value.round() as u8),
+                _ => None,
+            };
+        };
+        match value {
             NativeSettingValue::Toggle(value) => Some(u8::from(*value)),
             NativeSettingValue::Choice { index, .. } => u8::try_from(*index).ok(),
             NativeSettingValue::Range { value, .. } => Some(value.round() as u8),
@@ -158,14 +168,23 @@ impl MapAccess for Game<'_> {
         }
     }
     fn map_color_option(&self, key: &str) -> Option<u32> {
-        if let horizon_client::mod_list::NativeSettingValue::Color(rgb) = setting(self,key)? {
-            Some(*rgb)
-        } else { None }
+        match setting(self, key) {
+            Some(horizon_client::mod_list::NativeSettingValue::Color(rgb)) => Some(*rgb),
+            Some(_) => None,
+            None => match ::map::settings::fixed(key)? {
+                mod_api::SettingValue::Color(rgb) => Some(rgb),
+                _ => None,
+            },
+        }
     }
     fn map_number(&self, key: &str) -> Option<f64> {
-        match setting(self, key)? {
-            horizon_client::mod_list::NativeSettingValue::Range {value,..} => Some(*value),
-            _ => None,
+        match setting(self, key) {
+            Some(horizon_client::mod_list::NativeSettingValue::Range {value,..}) => Some(*value),
+            Some(_) => None,
+            None => match ::map::settings::fixed(key)? {
+                mod_api::SettingValue::Range(value) => Some(value),
+                _ => None,
+            },
         }
     }
     fn map_on(&self, id: &str) -> bool {

@@ -422,8 +422,7 @@ pub fn register(registrar: &mut dyn Registrar) {
         .into_iter()
         .chain(GROUPS)
     {
-        registrar
-            .register_setting(SettingSpec::toggle(
+        crate::settings::register(registrar, SettingSpec::toggle(
                 key,
                 format!("mwwr.setting.{key}"),
                 key != "radar_names",
@@ -431,23 +430,20 @@ pub fn register(registrar: &mut dyn Registrar) {
             .expect("valid radar setting");
     }
     for (key, default) in [("radar_style_legacy", false), ("radar_smooth", true)] {
-        registrar
-            .register_setting(SettingSpec::toggle(
+        crate::settings::register(registrar, SettingSpec::toggle(
                 key,
                 format!("mwwr.setting.{key}"),
                 default,
             ))
             .expect("valid radar display flag");
     }
-    registrar
-        .register_setting(SettingSpec::toggle(
+    crate::settings::register(registrar, SettingSpec::toggle(
             "radar_hide_invisible",
             "mwwr.setting.radar_hide_invisible",
             true,
         ))
         .expect("valid radar visibility setting");
-    registrar
-        .register_setting(SettingSpec::range(
+    crate::settings::register(registrar, SettingSpec::range(
             "radar_range",
             "mwwr.setting.radar_range",
             16.,
@@ -462,8 +458,7 @@ pub fn register(registrar: &mut dyn Registrar) {
         ("radar_name_scale", 1., 3., 0.5, 1.),
         ("radar_icon_size", 4., 24., 1., 8.),
     ] {
-        registrar
-            .register_setting(SettingSpec::range(
+        crate::settings::register(registrar, SettingSpec::range(
                 key,
                 format!("mwwr.setting.{key}"),
                 min,

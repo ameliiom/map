@@ -75,7 +75,6 @@ pub const NAME_FONT: f32 = 0.5;
 pub const UNEXPLORED: u32 = 0xFF00_0000;
 /// Glyph controls: bare icons in 20-GUI cells on the side edges; the gear is 30.
 pub const CONTROL_CELL: f32 = 20.0;
-pub const GEAR_CELL: f32 = 30.0;
 pub const GLYPH: u32 = 0xFFFC_FCFC;
 pub const GLYPH_HOVER: u32 = 0xFFE6_E6E6;
 pub const GLYPH_SHADOW: u32 = 0xFF3E_3E3E;
@@ -92,11 +91,8 @@ pub const KEY_TEXT: u32 = 0xFF55_FF55;
 pub const GREY_TEXT: u32 = 0xFFA0_A0A0;
 
 /// The right-click menu.
-pub const MENU_BORDER: u32 = 0xFFFF_FFFF;
-pub const MENU_TITLE: u32 = 0xFF60_6060;
-pub const MENU_ROW: u32 = 0xE600_0000;
-pub const MENU_HOVER: u32 = 0xE640_4040;
-pub const MENU_SEPARATOR: u32 = 0xFF32_3232;
+/// A hovered menu row: the panel lit, as the game lights a hovered list row.
+pub const MENU_HOVER: u32 = 0x30FF_FFFF;
 pub const MENU_ROW_HEIGHT: f32 = 10.0;
 pub const MENU_WIDTH: f32 = 156.0;
 pub const MENU_LINE: f32 = 1.0;
@@ -150,97 +146,24 @@ pub enum Kind {
 /// A world-map control, by what it does; its place comes from `world_controls`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
-    Settings,
     MapSwitching,
-    CaveMode,
     Dimension,
-    HopTo,
     Camera,
-    WaypointMenu,
-    Waypoints,
-    TrackedPlayers,
-    Radar,
-    ExportPng,
-    Help,
-    ZoomOut,
-    ZoomIn,
 }
 
-/// The mini-menu's toggles, left to right.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MiniToggle {
-    FullMenu,
-    AllSets,
-    Backgrounds,
-    Deathpoints,
-    CloseOnHop,
-}
-pub const MINI_TOGGLES: [MiniToggle; 5] = [
-    MiniToggle::FullMenu,
-    MiniToggle::AllSets,
-    MiniToggle::Backgrounds,
-    MiniToggle::Deathpoints,
-    MiniToggle::CloseOnHop,
-];
-
-const LEFT: [Control; 5] = [
+const LEFT: [Control; 3] = [
     Control::MapSwitching,
-    Control::CaveMode,
     Control::Dimension,
-    Control::HopTo,
     Control::Camera,
-];
-const RIGHT: [Control; 8] = [
-    Control::WaypointMenu,
-    Control::Waypoints,
-    Control::TrackedPlayers,
-    Control::Radar,
-    Control::ExportPng,
-    Control::Help,
-    Control::ZoomOut,
-    Control::ZoomIn,
 ];
 
 /// Each control's glyph, one string per row, `#` lit. Drawn one GUI pixel per cell with
 /// `GLYPH_SHADOW` one pixel down and right.
 pub fn glyph(control: Control) -> &'static [&'static str] {
     match control {
-        Control::Settings => &[
-            ".....###.....",
-            "..##.###.##..",
-            "..#########..",
-            "...#######...",
-            ".####...####.",
-            "####.....####",
-            "####.....####",
-            "####.....####",
-            ".####...####.",
-            "...#######...",
-            "..#########..",
-            "..##.###.##..",
-            ".....###.....",
-        ],
         Control::MapSwitching => &["#########", ".........", "#########", ".........", "#########"],
-        Control::CaveMode => &[
-            "...###...",
-            "..#####..",
-            ".#######.",
-            "####.####",
-            "###...###",
-            "##.....##",
-            "##.....##",
-        ],
         Control::Dimension => &[
             "#######", "#.....#", "#.###.#", "#.###.#", "#.###.#", "#.....#", "#######",
-        ],
-        Control::HopTo => &[
-            "#...#....",
-            ".#...#...",
-            "..#...#..",
-            "...#...#.",
-            "..#...#..",
-            ".#...#...",
-            "#...#....",
         ],
         Control::Camera => &[
             "....#....",
@@ -252,56 +175,6 @@ pub fn glyph(control: Control) -> &'static [&'static str] {
             ".#..#..#.",
             "..#####..",
             "....#....",
-        ],
-        Control::WaypointMenu => &[
-            "##.######", "##.######", ".........", "##.######", "##.######", ".........",
-            "##.######", "##.######",
-        ],
-        Control::Waypoints => &[
-            "#######", "#######", "#######", "#######", ".#####.", "..###..", "...#...",
-        ],
-        Control::TrackedPlayers => &[
-            "...###...",
-            "..#####..",
-            "..#####..",
-            "...###...",
-            ".........",
-            ".#######.",
-            "#########",
-            "#########",
-        ],
-        Control::Radar => &[
-            "#########",
-            "#.......#",
-            "#.##.##.#",
-            "#.##.##.#",
-            "#...#...#",
-            "#..###..#",
-            "#..#.#..#",
-            "#.......#",
-            "#########",
-        ],
-        Control::ExportPng => &[
-            "....#....",
-            "....#....",
-            "..#.#.#..",
-            "...###...",
-            "....#....",
-            "#.......#",
-            "#########",
-        ],
-        Control::Help => &[
-            "#########",
-            "#.......#",
-            "#.#.#.#.#",
-            "#.......#",
-            "#.#####.#",
-            "#.......#",
-            "#########",
-        ],
-        Control::ZoomOut => &["#######"],
-        Control::ZoomIn => &[
-            "...#...", "...#...", "...#...", "#######", "...#...", "...#...", "...#...",
         ],
     }
 }
@@ -318,21 +191,6 @@ pub const DANGER_GLYPH: &[&str] = &[
     ".#..#....",
     "#........",
 ];
-
-/// The mini-menu toggles' glyphs.
-pub fn mini_glyph(toggle: MiniToggle) -> &'static [&'static str] {
-    match toggle {
-        MiniToggle::FullMenu => glyph(Control::WaypointMenu),
-        MiniToggle::AllSets => glyph(Control::MapSwitching),
-        MiniToggle::Backgrounds => glyph(Control::Waypoints),
-        MiniToggle::Deathpoints => &[
-            ".#####.", "#######", "#..#..#", "#######", ".##.##.", ".#####.", ".#.#.#.",
-        ],
-        MiniToggle::CloseOnHop => &[
-            "#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#",
-        ],
-    }
-}
 
 /// A glyph's size in GUI pixels.
 pub fn glyph_size(rows: &[&str]) -> [f32; 2] {
@@ -849,13 +707,9 @@ pub fn name_tag(head: Rect, width: f32) -> (Rect, Point) {
 /// Every world-map control's cell on a `[w, h]` screen; the columns swap sides right to left.
 pub fn world_controls(screen: [f32; 2], rtl: bool) -> Vec<(Control, Rect)> {
     let [w, h] = screen;
-    let mut cells = vec![(Control::Settings, mirrored([0.0, 0.0, GEAR_CELL, GEAR_CELL], w, rtl))];
+    let mut cells = Vec::new();
     for (i, control) in LEFT.into_iter().enumerate() {
         let cell = [0.0, h - CONTROL_CELL * (i + 1) as f32, CONTROL_CELL, CONTROL_CELL];
-        cells.push((control, mirrored(cell, w, rtl)));
-    }
-    for (i, control) in RIGHT.into_iter().enumerate() {
-        let cell = [w - CONTROL_CELL, h - CONTROL_CELL * (i + 1) as f32, CONTROL_CELL, CONTROL_CELL];
         cells.push((control, mirrored(cell, w, rtl)));
     }
     cells
@@ -933,41 +787,6 @@ pub fn tooltip_box(pointer: Point, size: [f32; 2], screen: [f32; 2], hovered: Re
     [x, y, w, h]
 }
 
-/// The mini-menu beside the right control column: `rows` list rows above a set bar, a filter
-/// box and the five toggles, all pressed against the column.
-pub struct MiniMenu {
-    pub rows: Vec<Rect>,
-    pub set: Rect,
-    pub filter: Rect,
-    pub toggles: [Rect; 5],
-}
-
-pub fn mini_menu(screen: [f32; 2], rows: usize, rtl: bool) -> MiniMenu {
-    let [w, h] = screen;
-    let right = w - CONTROL_CELL - 2.0;
-    let width = 150.0;
-    let left = right - width;
-    let toggles = std::array::from_fn(|i| {
-        mirrored([right - (5 - i) as f32 * CONTROL_CELL, h - CONTROL_CELL, CONTROL_CELL, CONTROL_CELL], w, rtl)
-    });
-    let filter = mirrored([left, h - CONTROL_CELL - 22.0, width, 20.0], w, rtl);
-    let set = mirrored([left, filter[1] - 2.0 - BAR_HEIGHT, width, BAR_HEIGHT], w, rtl);
-    let fit = (((set[1] - 32.0) / INFO_PITCH).floor().max(0.0)) as usize;
-    let rows = (0..rows.min(fit))
-        .map(|i| {
-            let y = set[1] - 2.0 - (i + 1) as f32 * INFO_PITCH;
-            mirrored([left, y, width, INFO_PITCH], w, rtl)
-        })
-        .collect();
-    MiniMenu { rows, set, filter, toggles }
-}
-
-/// How many list rows the mini-menu holds on a screen this tall.
-pub fn mini_menu_rows(height: f32) -> usize {
-    let set_top = height - CONTROL_CELL - 22.0 - 2.0 - BAR_HEIGHT;
-    (((set_top - 32.0) / INFO_PITCH).floor().max(0.0)) as usize
-}
-
 // ---- Vanilla screens ---------------------------------------------------------------------------
 
 /// Where vanilla options screens put things: the title line and the first button row.
@@ -1036,7 +855,6 @@ pub fn pager(screen: [f32; 2], rtl: bool) -> [Rect; 2] {
 pub struct WaypointList {
     pub labels: [Point; 2],
     pub bars: [Rect; 2],
-    pub options: Rect,
     pub set: Rect,
     pub new_set: Rect,
     pub filter: Rect,
@@ -1079,7 +897,6 @@ pub fn waypoint_list(screen: [f32; 2], rows: usize, rtl: bool) -> WaypointList {
             [bars[1][0] + bw * 0.5, 7.0],
         ],
         bars,
-        options: m([left, 32.0, sw, SMALL_BUTTON[1]]),
         set: [cx - (row_w * 0.5).floor(), 36.0, row_w, BAR_HEIGHT],
         new_set: m([left + wide - sw, 32.0, sw, SMALL_BUTTON[1]]),
         filter: m([left, 60.0, sw, SMALL_BUTTON[1]]),
@@ -1584,7 +1401,7 @@ mod tests {
         for screen in SCREENS {
             for rtl in [false, true] {
                 let cells = world_controls(screen, rtl);
-                assert_eq!(cells.len(), 14);
+                assert_eq!(cells.len(), 3);
                 let rects: Vec<Rect> = cells.iter().map(|(_, r)| *r).collect();
                 no_overlaps(&rects);
                 for (control, r) in &cells {
@@ -1594,17 +1411,15 @@ mod tests {
                     let [w, h] = glyph_size(rows);
                     assert!(contains(*r, [at[0], at[1], w + 1.0, h + 1.0]), "{control:?} glyph + shadow");
                 }
-                let gear = cells[0].1;
-                assert_eq!(gear[0] == 0.0, !rtl);
-                let zoom_in = cells.iter().find(|(c, _)| *c == Control::ZoomIn).unwrap().1;
-                assert_eq!(zoom_in[0] == 0.0, rtl);
+                let first = cells[0].1;
+                assert_eq!(first[0] == 0.0, !rtl);
             }
         }
     }
 
     #[test]
     fn every_glyph_is_rectangular_and_lit() {
-        for control in LEFT.into_iter().chain(RIGHT).chain([Control::Settings]) {
+        for control in LEFT {
             let rows = glyph(control);
             let width = rows[0].len();
             assert!(rows.iter().all(|r| r.len() == width), "{control:?}");
@@ -1613,10 +1428,6 @@ mod tests {
         assert!(DANGER_GLYPH.iter().all(|r| r.len() == DANGER_GLYPH[0].len()));
         let [w, h] = glyph_size(DANGER_GLYPH);
         assert!(w + 1.0 <= PENNANT[0] && h + 1.0 <= PENNANT[1], "the sword fits its pennant with its shadow");
-        for toggle in MINI_TOGGLES {
-            let rows = mini_glyph(toggle);
-            assert!(rows.iter().all(|r| r.len() == rows[0].len()));
-        }
     }
 
     #[test]
@@ -1672,30 +1483,6 @@ mod tests {
     }
 
     #[test]
-    fn mini_menu_sits_beside_the_column() {
-        for screen in SCREENS {
-            for rtl in [false, true] {
-                for rows in [0, 3, 40] {
-                    let menu = mini_menu(screen, rows, rtl);
-                    assert!(menu.rows.len() <= rows);
-                    assert!(menu.rows.len() <= mini_menu_rows(screen[1]));
-                    let controls: Vec<Rect> = world_controls(screen, rtl).into_iter().map(|(_, r)| r).collect();
-                    let mut parts = vec![menu.set, menu.filter];
-                    parts.extend(menu.toggles);
-                    parts.extend(&menu.rows);
-                    no_overlaps(&parts);
-                    for p in &parts {
-                        assert!(contains([0.0, 0.0, screen[0], screen[1]], *p));
-                        for c in &controls {
-                            assert!(!overlaps(*p, *c), "{p:?} hits {c:?}");
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
     fn settings_grid_is_two_vanilla_columns() {
         let (buttons, back) = settings_grid([1001.0, 564.0], 12, false);
         assert_eq!(buttons[0], [295.0, 109.0, 200.0, 20.0]);
@@ -1735,7 +1522,7 @@ mod tests {
             for rtl in [false, true] {
                 for rows in [0, 1, 50] {
                     let list = waypoint_list(screen, rows, rtl);
-                    let mut all = vec![list.bars[0], list.bars[1], list.options, list.set, list.new_set, list.done];
+                    let mut all = vec![list.bars[0], list.bars[1], list.set, list.new_set, list.done];
                     all.extend(list.actions);
                     no_overlaps(&all);
                     let mut fixed = all.clone();

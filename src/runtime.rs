@@ -2226,8 +2226,6 @@ pub enum ScreenRequest {
     Waypoints,
     Slime,
     Create,
-    Settings,
-    SettingsOverlay,
 }
 
 static SCREEN_REQUEST: AtomicU8 = AtomicU8::new(0);
@@ -2243,8 +2241,6 @@ pub fn request_screen(request: ScreenRequest) {
             ScreenRequest::Waypoints => 2,
             ScreenRequest::Slime => 3,
             ScreenRequest::Create => 4,
-            ScreenRequest::Settings => 5,
-            ScreenRequest::SettingsOverlay => 6,
         },
         Ordering::Release,
     );
@@ -2256,8 +2252,6 @@ pub fn take_screen_request() -> Option<ScreenRequest> {
         2 => Some(ScreenRequest::Waypoints),
         3 => Some(ScreenRequest::Slime),
         4 => Some(ScreenRequest::Create),
-        5 => Some(ScreenRequest::Settings),
-        6 => Some(ScreenRequest::SettingsOverlay),
         _ => None,
     }
 }

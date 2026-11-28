@@ -17,6 +17,9 @@ pub mod radar;
 pub mod team_view;
 pub mod map_claims;
 pub mod runtime;
+pub mod settings;
+/// Kit's HUD places and marker look, for the client part (it compiles in the game crate).
+pub use kit::{hud, marker};
 pub mod xaero_cache;
 pub mod xaero_settings;
 use mod_api::*;
@@ -95,36 +98,36 @@ impl Hooks for Mod {
         let _ = INITIAL.set(preferences);
         radar::register(r);
         for key in ["minimap_block_colors", "world_block_colors"] {
-            r.register_setting(SettingSpec::choice(
+            settings::register(r, SettingSpec::choice(
                 key,
                 format!("mwwr.setting.{key}"),
                 ["mwwr.value.block_colors.0", "mwwr.value.block_colors.1"],
                 0,
             )).expect("valid block colour mode");
         }
-        r.register_setting(SettingSpec::choice(
+        settings::register(r, SettingSpec::choice(
             "minimap_info_alignment",
             "mwwr.setting.minimap_info_alignment",
             ["mwwr.value.info_alignment.0", "mwwr.value.info_alignment.1", "mwwr.value.info_alignment.2"],
             0,
         )).expect("valid minimap text alignment");
-        r.register_setting(SettingSpec::choice(
+        settings::register(r, SettingSpec::choice(
             "hide_world_names",
             "mwwr.setting.hide_world_names",
             ["mwwr.value.hide_world_names.0", "mwwr.value.hide_world_names.1", "mwwr.value.hide_world_names.2"],
             0,
         )).expect("valid world name visibility");
         for (key, values, default) in [
-            ("waypoint_multiple_info", ["mwwr.value.multiple.0", "mwwr.value.multiple.1", "mwwr.value.multiple.2"], 1),
+            ("waypoint_multiple_info", ["mwwr.value.multiple.0", "mwwr.value.multiple.1", "mwwr.value.multiple.2"], 0),
             ("minimap_boss_push", ["mwwr.value.push.0", "mwwr.value.push.1", "mwwr.value.push.2"], 1),
             ("minimap_effect_push", ["mwwr.value.push.0", "mwwr.value.push.1", "mwwr.value.push.2"], 1),
             ("world_cave_type", ["mwwr.value.cave.0", "mwwr.value.cave.1", "mwwr.value.cave.2"], 1),
         ] {
-            r.register_setting(SettingSpec::choice(key, format!("mwwr.setting.{key}"), values, default))
+            settings::register(r, SettingSpec::choice(key, format!("mwwr.setting.{key}"), values, default))
                 .expect("valid map choice");
         }
         for key in ["slime_chunks", "light_overlay"] {
-            r.register_setting(SettingSpec::toggle(key, format!("mwwr.setting.{key}"), false))
+            settings::register(r, SettingSpec::toggle(key, format!("mwwr.setting.{key}"), false))
                 .expect("valid map overlay setting");
         }
         for (key, default) in [
@@ -152,9 +155,9 @@ impl Hooks for Mod {
             ("minimap_safe_mode", false),
             ("slime_screen_on_key", true),
             ("auto_subworld_on_death", true),
-            ("minimap_claims", true),
-            ("world_claims", true),
-            ("minimap_current_claim", true),
+            ("minimap_claims", false),
+            ("world_claims", false),
+            ("minimap_current_claim", false),
             ("waystones_discovered", true),
             ("waystones_other", true),
             ("minimap_lighting", true),
@@ -209,19 +212,19 @@ impl Hooks for Mod {
             ("world_far_terrain",false),
 
         ] {
-            r.register_setting(SettingSpec::toggle(key, format!("mwwr.setting.{key}"), default))
+            settings::register(r, SettingSpec::toggle(key, format!("mwwr.setting.{key}"), default))
                 .expect("valid waypoint display setting");
         }
-        r.register_setting(SettingSpec::range("minimap_opacity", "mwwr.setting.minimap_opacity", 30.,100.,1.,100.))
+        settings::register(r, SettingSpec::range("minimap_opacity", "mwwr.setting.minimap_opacity", 30.,100.,1.,100.))
             .expect("valid minimap opacity");
-        r.register_setting(SettingSpec::choice(
+        settings::register(r, SettingSpec::choice(
             "minimap_frame", "mwwr.setting.minimap_frame",
             (0..4).map(|i| format!("mwwr.value.minimap_frame.{i}")), 0,
         )).expect("valid minimap frame");
-        r.register_setting(SettingSpec::color("minimap_frame_color","mwwr.setting.minimap_frame_color",0x44444a))
+        settings::register(r, SettingSpec::color("minimap_frame_color","mwwr.setting.minimap_frame_color",0x44444a))
             .expect("valid frame color");
         for spec in light::specs() {
-            r.register_setting(spec).expect("valid light rule setting");
+            settings::register(r, spec).expect("valid light rule setting");
         }
         for (key, color) in [
             ("minimap_marker_color",0xcc1919),
@@ -230,7 +233,7 @@ impl Hooks for Mod {
             ("minimap_compass_color",0x000000),
             ("minimap_compass_north",0x000000),
         ] {
-            r.register_setting(SettingSpec::color(key,format!("mwwr.setting.{key}"),color))
+            settings::register(r, SettingSpec::color(key,format!("mwwr.setting.{key}"),color))
                 .expect("valid map color");
         }
         for (key, min, max, step, default) in [
@@ -289,16 +292,14 @@ impl Hooks for Mod {
             ("world_unlimited_zoom_in", 0.0, 1.0, 1.0, 0.0),
             ("world_unlimited_zoom_out", 0.0, 1.0, 1.0, 0.0),
         ] {
-            r.register_setting(SettingSpec::range(key, format!("mwwr.setting.{key}"), min, max, step, default))
+            settings::register(r, SettingSpec::range(key, format!("mwwr.setting.{key}"), min, max, step, default))
                 .expect("valid map display range");
         }
         for (id, default) in [
             (runtime::WORLD_MAP_KEY, runtime::WORLD_MAP_DEFAULT),
             (runtime::WAYPOINTS_KEY, runtime::WAYPOINTS_DEFAULT),
-            ("quick_minimap", "key.keyboard.h"),
             ("slime_map", "key.keyboard.unknown"),
             ("create_waypoint", "key.keyboard.r"),
-            ("map_settings", "key.keyboard.y"),
         ] {
             r.register_key_mapping(
                 KeyRegistration::new(id, default).label(&format!("mwwr.key.{id}")),
@@ -310,7 +311,7 @@ impl Hooks for Mod {
                 .enumerate()
                 .map(|(index, _)| format!("mwwr.value.{key}.{index}"))
                 .collect::<Vec<_>>();
-            r.register_setting(SettingSpec::choice(
+            settings::register(r, SettingSpec::choice(
                 key,
                 format!("mwwr.setting.{key}"),
                 options,
@@ -318,7 +319,7 @@ impl Hooks for Mod {
             ))
             .expect("valid minimap setting");
         }
-        r.register_setting(SettingSpec::range(
+        settings::register(r, SettingSpec::range(
             "cache_ram_mib",
             "mwwr.setting.cache_ram_mib",
             16.,
@@ -327,7 +328,7 @@ impl Hooks for Mod {
             f64::from(preferences.cache_ram_mib),
         ))
         .expect("valid RAM setting");
-        r.register_setting(SettingSpec::range(
+        settings::register(r, SettingSpec::range(
             "cave_y",
             "mwwr.setting.cave_y",
             -64.,
@@ -335,15 +336,6 @@ impl Hooks for Mod {
             1.,
             f64::from(preferences.cave_y),
         )).expect("valid cave height setting");
-        for key in ["cache_manager", "reset"] {
-            r.register_setting(SettingSpec::choice(
-                key,
-                format!("mwwr.setting.{key}"),
-                [format!("mwwr.action.{key}"), format!("mwwr.action.{key}")],
-                0,
-            ))
-            .expect("valid minimap action");
-        }
         // Shared explored ground (`ground.rs`): optional, so a server or client without Map
         // still plays; each side's map then keeps only its own ground.
         let mut handlers = r.payload_handlers();
