@@ -5,7 +5,7 @@
 //! (by default block light 0 to 7: red where monsters spawn, yellow where they nearly could).
 //!
 //! Earned with the Skills node that gives the tag `map.marks` (Skills on the server and in this
-//! client), and switched off with the setting `light_marks`. The spots are found again only when
+//! client) or with every comfort opened (`all_comforts`), and switched off with the setting `light_marks`. The spots are found again only when
 //! you move a block, the rule's settings change, or a block or light packet arrives; each frame
 //! only draws them.
 #![allow(unexpected_cfgs)]
@@ -64,8 +64,13 @@ fn with<R>(f: impl FnOnce(&mut Marks) -> R) -> R {
     f(&mut MARKS.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
-/// Whether this player earned the marks in Skills.
-fn earned() -> bool {
+/// Whether this player earned the marks: Skills' node, or every comfort without Skills (the one
+/// shared switch every mod has). A vanilla `/tag` doesn't count: the server keeps tags to itself,
+/// so a client learns its comforts from Skills.
+fn earned(host: &dyn Host) -> bool {
+    if crate::kit::comforts::all(host, crate::runtime::MOD_ID) {
+        return true;
+    }
     #[cfg(feature = "skills")]
     {
         return skills::has_tag(light::MARKS_TAG);
@@ -110,7 +115,7 @@ fn holds_torch(host: &dyn Host, entity: mod_api::EntityRef) -> bool {
 pub fn tick(host: &dyn ClientHost) {
     let read: &dyn Host = host;
     let Some(p) = host.local_player() else { return };
-    if !(earned() && switched_on(read) && holds_torch(read, p.entity())) {
+    if !(earned(read) && switched_on(read) && holds_torch(read, p.entity())) {
         with(|m| {
             m.shown = false;
             m.spots.clear();

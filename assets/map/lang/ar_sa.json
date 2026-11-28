@@ -52,6 +52,7 @@
   "mwwr.setting.light_overlay_color": "لون طبقة الإضاءة",
   "mwwr.setting.map_show_coordinates": "إحداثيات المؤشر",
   "mwwr.setting.share_waypoints": "مشاركة النقاط مع صاحبك",
+  "mwwr.setting.radar_mobs": "المخلوقات على الخريطة الصغيرة",
   "mwwr.key.slime_map": "خريطة قطع اللزج",
   "mwwr.key.create_waypoint": "إنشاء نقطة",
   "map.ui.on": "تشغيل",

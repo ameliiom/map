@@ -49,6 +49,11 @@ fn on_map_key(
     if !game.playing() || !crate::game::reworked_maps::check_map_item(game,matches!(request,runtime::ScreenRequest::Map)) {
         return;
     }
+    if request == runtime::ScreenRequest::Create {
+        // R makes the waypoint at once; no screen opens.
+        crate::game::reworked_maps::create_waypoint_now(game);
+        return;
+    }
     if game.mod_screen_open(runtime::MOD_ID) {
         runtime::request_screen(request);
     }

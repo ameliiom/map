@@ -147,7 +147,6 @@ enum MenuAction {
     ExportPng,
     Teleport,
     TeleportDestination,
-    OpenWaypoints,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1217,10 +1216,6 @@ fn perform_menu(game: &Game<'_>, state: &mut State, menu: Menu, action: MenuActi
     state.menu = None;
     match action {
         MenuAction::ExportPng => export_map_png(game,state,menu.dimension),
-        MenuAction::OpenWaypoints => {
-            state.mode = Mode::Waypoints;
-            state.waypoint_scroll = 0;
-        }
         MenuAction::Waypoint => {
             let target = Target {
                 dimension: menu.dimension,
@@ -1397,35 +1392,9 @@ fn menu_rows(game: &Game<'_>, state: &State, menu: Menu, player: &crate::game::n
             rows.push(act("teleport_here", MenuAction::Teleport));
         }
     }
-    rows.push(MenuRow {
-        key: key_name(game, runtime::WAYPOINTS_KEY, runtime::WAYPOINTS_DEFAULT),
-        ..act("open_waypoints", MenuAction::OpenWaypoints)
-    });
+    // Export has no other door; the waypoint list has its key (N), so it isn't here.
     rows.push(act("export_png", MenuAction::ExportPng));
-    if let Some(distance) = menu_distance(game, state, menu, player) {
-        rows.push(fact(distance));
-    }
     rows
-}
-
-/// The distance from the player to the clicked point, when both are in one dimension.
-fn menu_distance(game: &Game<'_>, state: &State, menu: Menu, player: &crate::game::native_hooks::NativePlayer) -> Option<String> {
-    if Dimension::from_id(player.dimension) != menu.dimension {
-        return None;
-    }
-    let dx = f64::from(menu.block[0]) + 0.5 - player.x;
-    let dz = f64::from(menu.block[1]) + 0.5 - player.z;
-    let y = menu.waypoint.and_then(|spot| state.waypoints.iter().find(|point| point.key() == spot.key))
-        .filter(|point| !point.options.unspecified_height).map(|point| f64::from(point.y) - player.y)
-        .or_else(|| menu.height.map(|y| f64::from(y) - player.y));
-    let meters = dx.hypot(dz).hypot(y.unwrap_or(0.));
-    let limit = game.map_number("world_map_km_at").unwrap_or(-1.);
-    let precision = usize::from(game.map_option("world_map_dist_precision").unwrap_or(1));
-    Some(if limit >= 0. && meters >= limit {
-        format!("{km:.precision$}km", km = meters / 1000.)
-    } else {
-        format!("{meters:.precision$}m")
-    })
 }
 
 fn menu_layout(size: [f32; 2], menu: Menu, rows: usize) -> ([f32; 4], [f32; 4], Vec<[f32; 4]>) {
@@ -3872,7 +3841,8 @@ fn draw_hud(game: &Game<'_>, batch: &mut HudBatch, corners: &mut Corners) {
         return;
     }
     let Some(side) = fitted_minimap_size(game,settings,batch.width,batch.height) else { return };
-    // Corners are reading sides (Kit's HUD places): a right-to-left language mirrors them.
+    // Corners are reading sides (Kit's HUD places): a right-to-left language mirrors them, and
+    // the game's own corner (top right: effects, toasts) is never the minimap's.
     use ::map::hud::{self as place, Side};
     let (reading, top) = match settings.corner {
         runtime::minimap::Corner::TopLeft => (Side::Start, true),
@@ -3880,7 +3850,7 @@ fn draw_hud(game: &Game<'_>, batch: &mut HudBatch, corners: &mut Corners) {
         runtime::minimap::Corner::BottomLeft => (Side::Start, false),
         runtime::minimap::Corner::BottomRight => (Side::End, false),
     };
-    let at = place::corner(reading, top, runtime::right_to_left());
+    let at = place::place(reading, top, runtime::right_to_left());
     let corner = match (at.right, at.top) {
         (false, true) => Corner::TopLeft,
         (true, true) => Corner::TopRight,
@@ -3905,11 +3875,6 @@ fn draw_hud(game: &Game<'_>, batch: &mut HudBatch, corners: &mut Corners) {
     } else if corner == Corner::BottomRight && effects == 2 {
         y -= effect_height(game);
     }
-    // The game's corner holds its toasts too: `Corners` clears the effect rows, Kit a toast's row.
-    if effects != 0 {
-        let shown = effect_height(game);
-        y += place::clear_top(at, shown) - if at == place::GAME { shown } else { 0. };
-    }
     let boss = game.map_option("minimap_boss_push").unwrap_or(1);
     if boss != 0 {
         let bars = game.boss_overlay.bars(horizon_client::boss_overlay::now_millis()).len();
@@ -3923,6 +3888,10 @@ fn draw_hud(game: &Game<'_>, batch: &mut HudBatch, corners: &mut Corners) {
     let centered = quick_minimap() && game.map_option("quick_minimap_centered") == Some(1);
     let (x, y) = if centered { ((batch.width-outer)*0.5,(batch.height-height)*0.5) } else { (x, y) };
     let map = [x + look::FRAME, y + look::FRAME, side, side];
+    // The corner is the minimap's: what else goes there (Team's cards) starts under it.
+    if !centered {
+        place::take(at, y + height + pad);
+    }
     let first_vertex = batch.vertices.len();
     draw(game, batch, &state, map, false, None);
     draw_minimap_frame(game, batch, map, settings.round);
@@ -6046,10 +6015,14 @@ fn press_world_control(game: &Game<'_>, state: &mut State, control: look::Contro
     }
 }
 
-/// A black bar (a vanilla dropdown or value) with centred text.
+/// A choice (dimension, sort, set, colour, world) as the game's own cycle button: the button
+/// sprite with its centred value, so it reads as a button, never as a text field.
 fn draw_bar(game: &Game<'_>, batch: &mut HudBatch, rect: [f32; 4], text: &str, color: u32, hovered: bool) {
-    game.native_fill(batch, rect, if hovered { 0xFFA0_A0A0 } else { look::BAR_EDGE });
-    game.native_fill(batch, [rect[0] + 1., rect[1] + 1., rect[2] - 2., rect[3] - 2.], look::BAR);
+    let sprite = if hovered { "widget/button_highlighted" } else { "widget/button" };
+    if !gui_sprite(game, batch, sprite, rect, look::BUTTON[0], look::BUTTON_BORDER) {
+        game.native_fill(batch, rect, if hovered { 0xFFA0_A0A0 } else { look::BAR_EDGE });
+        game.native_fill(batch, [rect[0] + 1., rect[1] + 1., rect[2] - 2., rect[3] - 2.], look::BAR);
+    }
     let text = fit_text(game, text, rect[2] - 6.);
     let width = game.map_text_width(&text);
     game.map_text(batch, &text, [(rect[0] + (rect[2] - width) * 0.5).round(), rect[1] + 2.], color, true);
@@ -6973,6 +6946,27 @@ fn edit_waypoint(state: &mut State, key: u64) {
     state.name_form = Some(form);
     state.mode = Mode::Name;
     runtime::set_text_input(true);
+}
+
+/// R in the world: the waypoint is made where you stand at once, with the form's defaults (its
+/// name, colour and set) and saved as the form saves; the game's action bar says so. The list (N)
+/// edits it.
+pub(super) fn create_waypoint_now(game: &mut Game<'_>) {
+    let Some(player) = game.native_player() else { return };
+    let target = Target {
+        dimension: Dimension::from_id(player.dimension),
+        x: player.x.floor() as i32,
+        y: player.y.floor() as i32,
+        z: player.z.floor() as i32,
+    };
+    let mut state = state();
+    let form = NameForm::new(&state, state.mode).at(target);
+    let name = form.text.clone();
+    state.name_form = Some(form);
+    save_name(game, &mut state);
+    let said = state.notice.take().map(|(text, _)| text).unwrap_or_default();
+    drop(state);
+    game.titles.set_overlay(horizon_client::text::Text::literal(format!("{said}: {name}")), false);
 }
 
 fn create_waypoint_here(game: &Game<'_>, state: &mut State) {

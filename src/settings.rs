@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 /// The settings Options > Mods > Map shows, in its order of registration.
-pub const SHOWN: [&str; 13] = [
+pub const SHOWN: [&str; 15] = [
     "enabled",
     "size",
     "shape",
@@ -23,6 +23,8 @@ pub const SHOWN: [&str; 13] = [
     "death_waypoints",
     "world_waypoints",
     "share_waypoints",
+    "radar_mobs",
+    "all_comforts",
 ];
 
 static FIXED: Mutex<BTreeMap<String, SettingValue>> = Mutex::new(BTreeMap::new());

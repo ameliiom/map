@@ -417,7 +417,8 @@ pub fn load_rules(directory: &Path, create_example: bool) -> io::Result<(usize, 
 }
 
 pub fn register(registrar: &mut dyn Registrar) {
-    // Heads for every kind on both maps by default; names off.
+    // Players' heads on both maps; mobs, items and the rest off by default, so the minimap's
+    // centre stays readable (Options has the Mobs switch). Names off.
     for key in ["radar", "radar_names", "radar_world_map", "radar_icons"]
         .into_iter()
         .chain(GROUPS)
@@ -425,7 +426,7 @@ pub fn register(registrar: &mut dyn Registrar) {
         crate::settings::register(registrar, SettingSpec::toggle(
                 key,
                 format!("mwwr.setting.{key}"),
-                key != "radar_names",
+                !matches!(key, "radar_names" | "radar_mobs" | "radar_items" | "radar_other"),
             ))
             .expect("valid radar setting");
     }

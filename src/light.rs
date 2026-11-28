@@ -26,6 +26,8 @@ pub fn specs() -> Vec<SettingSpec> {
         SettingSpec::range(MIN, "mwwr.setting.light_min", 0., 15., 1., 0.),
         SettingSpec::range(MAX, "mwwr.setting.light_max", 0., 15., 1., 7.),
         MARKS.spec(crate::runtime::MOD_ID),
+        // Every comfort without Skills, the one shared switch every mod has: it opens the marks too.
+        crate::kit::comforts::ALL.spec(crate::runtime::MOD_ID),
     ]
 }
 
@@ -97,6 +99,6 @@ mod tests {
     #[test]
     fn every_rule_setting_is_registered_once() {
         let keys: Vec<String> = specs().iter().map(|s| s.key.clone()).collect();
-        assert_eq!(keys, [SOURCE, COLOUR, MIN, MAX, MARKS.key]);
+        assert_eq!(keys, [SOURCE, COLOUR, MIN, MAX, MARKS.key, crate::kit::comforts::ALL.key]);
     }
 }

@@ -52,6 +52,7 @@
   "mwwr.setting.light_overlay_color": "Light overlay color",
   "mwwr.setting.map_show_coordinates": "Cursor coordinates",
   "mwwr.setting.share_waypoints": "Share waypoints with friends",
+  "mwwr.setting.radar_mobs": "Mobs on the minimap",
   "mwwr.key.slime_map": "Slime chunks map",
   "mwwr.key.create_waypoint": "Create a waypoint",
   "map.ui.on": "ON",
