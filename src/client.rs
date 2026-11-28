@@ -1465,9 +1465,8 @@ fn draw_menu(game: &Game<'_>, batch: &mut HudBatch, state: &State) {
 /// The game's tooltip panel (`tooltip/background` and `tooltip/frame`, as Kit's `gui::panel`)
 /// with its visible edge on `rect`; a dark box when a pack has no such sprites.
 fn game_panel(game: &Game<'_>, batch: &mut HudBatch, rect: [f32; 4]) {
-    // The sprites span the content plus 12 px, their visible edge 4 px outside it (Kit gui::BLEED,
-    // gui::VISIBLE): 8 px out.
-    let out = 8.;
+    // The sprites span the content plus BLEED, their visible edge VISIBLE outside it.
+    let out = ::map::gui::BLEED - ::map::gui::VISIBLE;
     let dst = [rect[0] - out, rect[1] - out, rect[2] + 2. * out, rect[3] + 2. * out];
     if !(gui_sprite(game, batch, "tooltip/background", dst, 100., 9.) && gui_sprite(game, batch, "tooltip/frame", dst, 100., 9.)) {
         game.native_fill(batch, rect, look::TOOLTIP_BOX);

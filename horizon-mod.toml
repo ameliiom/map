@@ -14,7 +14,7 @@ capabilities = ["registries"]
 # Team, when installed, puts teammates and pings on both maps (`team_view`).
 [dependencies]
 # The shared code of ameliiom's mods (settings, comforts, inventory, outline, ...).
-kit = "^0.1"
+kit = "^0.1.2"
 team = { version = "^0.3", optional = true }
 # Skills, when installed, earns the in-world light marks (node `spawn_sight`, tag `map.marks`).
 skills = { version = "^0.2.1", optional = true }

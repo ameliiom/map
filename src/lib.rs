@@ -18,8 +18,8 @@ pub mod team_view;
 pub mod map_claims;
 pub mod runtime;
 pub mod settings;
-/// Kit's HUD places and marker look, for the client part (it compiles in the game crate).
-pub use kit::{hud, marker};
+/// Kit's game GUI pieces, HUD places and marker look, for the client part (it compiles in the game crate).
+pub use kit::{gui, hud, marker};
 pub mod xaero_cache;
 pub mod xaero_settings;
 use mod_api::*;
