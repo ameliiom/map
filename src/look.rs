@@ -94,6 +94,8 @@ pub const GREY_TEXT: u32 = 0xFFA0_A0A0;
 /// A hovered menu row: the panel lit, as the game lights a hovered list row.
 pub const MENU_HOVER: u32 = 0x30FF_FFFF;
 pub const MENU_ROW_HEIGHT: f32 = 10.0;
+/// An ore's icon on the world map: smaller than a slot's, as a map mark.
+pub const ORE_ICON: f32 = 8.0;
 pub const MENU_WIDTH: f32 = 156.0;
 pub const MENU_LINE: f32 = 1.0;
 

@@ -35,6 +35,13 @@ const DOWN_PER_TICK: usize = 16;
 const SCAN_PER_TICK: usize = 1024;
 /// The world a friend's waypoint is read into (it is drawn, never saved).
 const SHARED_WORLD: &str = "server:shared";
+/// The owner the sites are kept under: they are everyone's.
+pub const WORLD: u128 = 0;
+
+/// Whether a kept text is a place the server set (a bed, a pet, a site) rather than a waypoint.
+pub fn is_place(text: &str) -> bool {
+    crate::places::decode(text).is_some()
+}
 
 /// Client → server: every waypoint this player shares now.
 #[derive(PayloadCodec, Clone, Debug, PartialEq)]
@@ -114,7 +121,12 @@ impl Points {
         wanted.sort();
         wanted.dedup();
         wanted.truncate(OWN_MAX);
-        let had: Vec<String> = self.entries.iter().filter(|((p, _), e)| *p == player && e.alive).map(|((_, t), _)| t.clone()).collect();
+        let had: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|((p, t), e)| *p == player && e.alive && !is_place(t))
+            .map(|((_, t), _)| t.clone())
+            .collect();
         let mut changed = 0;
         for text in had.iter().filter(|t| wanted.binary_search(t).is_err()) {
             self.touch((player, text.clone()), name, false);
@@ -124,6 +136,11 @@ impl Points {
             self.touch((player, text.clone()), name, true);
             changed += 1;
         }
+        self.trim();
+        changed
+    }
+
+    fn trim(&mut self) {
         while self.entries.len() > STORE_MAX {
             let oldest = self.order.iter().find(|(_, k)| !self.entries[*k].alive).or_else(|| self.order.iter().next());
             let Some((&seq, key)) = oldest else { break };
@@ -131,7 +148,64 @@ impl Points {
             self.order.remove(&seq);
             self.entries.remove(&key);
         }
-        changed
+    }
+
+    /// The server sets `player`'s place whose text starts with `prefix` (a bed: `b|0|`) to `text`,
+    /// or removes it (`None`). Nothing changes when it is already so.
+    pub fn set_place(&mut self, player: u128, name: &str, prefix: &str, text: Option<String>) {
+        let old: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|((p, t), e)| *p == player && e.alive && t.starts_with(prefix) && Some(t) != text.as_ref())
+            .map(|((_, t), _)| t.clone())
+            .collect();
+        let name = if name.is_empty() {
+            self.entries.iter().find(|((p, _), _)| *p == player).map(|(_, e)| e.owner.clone()).unwrap_or_default()
+        } else {
+            name.to_owned()
+        };
+        for t in old {
+            self.touch((player, t), &name, false);
+        }
+        if let Some(text) = text
+            && !self.entries.get(&(player, text.clone())).is_some_and(|e| e.alive)
+        {
+            self.touch((player, text), &name, true);
+        }
+        self.trim();
+    }
+
+    /// A pet seen at `place`: kept under its owner, and written again only when it moved more than
+    /// `moved` blocks from where it was kept.
+    pub fn move_place(&mut self, owner: u128, name: &str, place: &crate::places::Place, id: &str, moved: i32) {
+        let text = crate::places::encode(place, id);
+        let Some(prefix) = crate::places::identity(&text).map(str::to_owned) else { return };
+        let kept = self
+            .entries
+            .iter()
+            .find(|((p, t), e)| *p == owner && e.alive && t.starts_with(&prefix))
+            .and_then(|((_, t), _)| crate::places::decode(t));
+        let near = kept.is_some_and(|k| {
+            k.dimension == place.dimension && k.name == place.name && (0..3).all(|i| (k.at[i] - place.at[i]).abs() <= moved)
+        });
+        if !near {
+            self.set_place(owner, name, &prefix, Some(text));
+        }
+    }
+
+    /// `finder` entered the site `place`: true when it is new (no site of its structure kept within
+    /// `same` blocks), and then it is kept for everyone.
+    pub fn discover(&mut self, place: &crate::places::Place, finder: &str, same: i32) -> bool {
+        let known = self.entries.iter().filter(|((p, _), e)| *p == WORLD && e.alive).filter_map(|((_, t), _)| crate::places::decode(t)).any(|k| {
+            k.name == place.name && k.dimension == place.dimension && (k.at[0] - place.at[0]).abs() <= same && (k.at[2] - place.at[2]).abs() <= same
+        });
+        if known {
+            return false;
+        }
+        let id = (self.seq + 1).to_string();
+        self.touch((WORLD, crate::places::encode(place, &id)), finder, true);
+        self.trim();
+        true
     }
 
     /// A player joined: they have none of the others' waypoints yet.
@@ -147,7 +221,8 @@ impl Points {
         let mut scanned = from;
         for (&seq, key) in self.order.range(from + 1..).take(SCAN_PER_TICK) {
             let entry = &self.entries[key];
-            if key.0 != player && (entry.alive || from > 0) {
+            // Others' waypoints, and every place (a player sees their own bed and pets too).
+            if (key.0 != player || is_place(&key.1)) && (entry.alive || from > 0) {
                 if out.len() == limit {
                     break;
                 }
@@ -184,8 +259,13 @@ impl Points {
             entry.1.push(point.to_owned());
         }
         for (uuid, (owner, list)) in by_player {
-            points.replace(uuid, &owner, list);
+            let (places, waypoints): (Vec<String>, Vec<String>) = list.into_iter().partition(|t| is_place(t));
+            points.replace(uuid, &owner, waypoints);
+            for text in places {
+                points.touch((uuid, text), &owner, true);
+            }
         }
+        points.trim();
         points.dirty = false;
         points
     }
@@ -243,6 +323,8 @@ struct Client {
     offered: Option<(bool, Vec<Waypoint>)>,
     /// Other players' waypoints by their text: owner and the point.
     friends: BTreeMap<String, (String, Waypoint)>,
+    /// The places the server keeps (beds, pets, sites) by their text: owner and the place.
+    places: BTreeMap<String, (String, crate::places::Place)>,
 }
 
 static CLIENT: Mutex<Option<Client>> = Mutex::new(None);
@@ -285,8 +367,30 @@ pub fn client_tick(host: &mut dyn ClientHost) {
 
 /// Another player's waypoint came or went.
 pub fn client_receive(change: Change, _: &mut dyn IPayloadContext) -> Result<(), String> {
-    client(|c| apply(&mut c.friends, change));
+    client(|c| {
+        if is_place(&change.point) {
+            apply_place(&mut c.places, change);
+        } else {
+            apply(&mut c.friends, change);
+        }
+    });
     Ok(())
+}
+
+fn apply_place(places: &mut BTreeMap<String, (String, crate::places::Place)>, change: Change) {
+    if !change.alive {
+        places.remove(&change.point);
+    } else if let Some(place) = crate::places::decode(&change.point)
+        && (places.len() < STORE_MAX || places.contains_key(&change.point))
+    {
+        places.insert(change.point, (change.owner, place));
+    }
+}
+
+/// The places in `dimension` (every player's bed and pets, the sites found), each with its
+/// owner's name (a site's finder).
+pub fn places(dimension: Dimension) -> Vec<(String, crate::places::Place)> {
+    client(|c| c.places.values().filter(|(_, p)| p.dimension == dimension).cloned().collect())
 }
 
 fn apply(friends: &mut BTreeMap<String, (String, Waypoint)>, change: Change) {

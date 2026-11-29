@@ -68,6 +68,9 @@
   "map.ui.teleport_here": "انتقال إلى هنا",
   "map.ui.open_waypoints": "فتح النقاط",
   "map.ui.export_png": "تصدير الخريطة PNG",
+  "map.ui.ores": "الخامات",
+  "map.ui.ores_all": "الكل",
+  "map.ui.ores_none": "ولا شي",
   "map.ui.unknown_destination": "وجهة غير معروفة",
   "map.ui.dimension": "البعد",
   "map.ui.centre_on_player": "التوسيط على شخصيتك",
@@ -124,5 +127,17 @@
   "map.ui.color_6": "سماوي",
   "map.ui.color_7": "أبيض",
   "mwwr.node.spawn_sight": "عين الوحوش",
-  "skills.perk.map.marks": "مع الخريطة: وأنت ماسك شعلة، علامات على الأرض تبين الأماكن المظلمة اللي تبينها طبقة الإضاءة"
+  "skills.perk.map.marks": "مع الخريطة: وأنت ماسك شعلة، علامات على الأرض تبين الأماكن المظلمة اللي تبينها طبقة الإضاءة",
+  "map.discovered": "%2$s اكتشف %1$s",
+  "map.site.village": "قرية",
+  "map.site.desert_pyramid": "معبد صحراوي",
+  "map.site.jungle_pyramid": "معبد الغابة",
+  "map.site.igloo": "كوخ ثلجي",
+  "map.site.swamp_hut": "كوخ الساحرة",
+  "map.site.pillager_outpost": "مخفر النهّابين",
+  "map.site.mansion": "قصر الغابة",
+  "map.site.monument": "معلم المحيط",
+  "map.site.stronghold": "قلعة",
+  "map.site.trial_chambers": "غرف التحدي",
+  "map.site.ancient_city": "مدينة قديمة"
 }

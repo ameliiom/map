@@ -68,6 +68,9 @@
   "map.ui.teleport_here": "Teleport Here",
   "map.ui.open_waypoints": "Open Waypoints",
   "map.ui.export_png": "Export Map as PNG",
+  "map.ui.ores": "Ores",
+  "map.ui.ores_all": "All",
+  "map.ui.ores_none": "None",
   "map.ui.unknown_destination": "unknown destination",
   "map.ui.dimension": "Dimension",
   "map.ui.centre_on_player": "Centre on your character",
@@ -124,5 +127,17 @@
   "map.ui.color_6": "Aqua",
   "map.ui.color_7": "White",
   "mwwr.node.spawn_sight": "Spawn Sight",
-  "skills.perk.map.marks": "With Map: while you hold a torch, marks on the ground show the spots the map's light overlay marks"
+  "skills.perk.map.marks": "With Map: while you hold a torch, marks on the ground show the spots the map's light overlay marks",
+  "map.discovered": "%2$s discovered %1$s",
+  "map.site.village": "a village",
+  "map.site.desert_pyramid": "a desert temple",
+  "map.site.jungle_pyramid": "a jungle temple",
+  "map.site.igloo": "an igloo",
+  "map.site.swamp_hut": "a witch hut",
+  "map.site.pillager_outpost": "a pillager outpost",
+  "map.site.mansion": "a woodland mansion",
+  "map.site.monument": "an ocean monument",
+  "map.site.stronghold": "a stronghold",
+  "map.site.trial_chambers": "trial chambers",
+  "map.site.ancient_city": "an ancient city"
 }

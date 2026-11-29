@@ -147,6 +147,7 @@ enum MenuAction {
     ExportPng,
     Teleport,
     TeleportDestination,
+    Ores,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -438,6 +439,8 @@ struct State {
     waypoint_label_source: Vec<Waypoint>,
     waypoint_labels: Vec<String>,
     waypoint_letter_mode: runtime::minimap::WaypointLetters,
+    /// Which ores the world map shows: all (None), one kind, or none (`Some("")`).
+    ore_filter: Option<String>,
     portals: Vec<(Dimension, [i32; 3], Portal)>,
     waypoint_scroll: usize,
     waypoint_search: String,
@@ -520,6 +523,7 @@ impl Default for State {
             waypoint_label_source: Vec::new(),
             waypoint_labels: Vec::new(),
             waypoint_letter_mode: runtime::minimap::WaypointLetters::default(),
+            ore_filter: None,
             portals: Vec::new(),
             waypoint_scroll: 0,
             waypoint_search: String::new(),
@@ -908,17 +912,9 @@ fn draw_pennant(
     let skull = waypoint.icon == runtime::WaypointIcon::Skull;
     let width = game.map_text_width(letter) * look::PENNANT_FONT;
     let scale = scale.max(0.25) * ((width + 4.) / look::PENNANT[0]).max(1.);
-    let (body, [left, right, tip]) = look::pennant(at, scale);
     let fill = if skull { death_fill } else { waypoint_argb(if waypoint.color == 0 { 0xffffff } else { waypoint.color }) };
     let backgrounds = game.map_option("world_waypoint_backgrounds") != Some(0);
-    if backgrounds {
-        let o = look::PENNANT_SHADOW_OFFSET * scale;
-        let shift = |p: [f32; 2]| [p[0] + o, p[1] + o];
-        game.native_fill(batch, [body[0] + o, body[1] + o, body[2], body[3]], look::PENNANT_SHADOW);
-        game.native_quad(batch, [shift(left), shift(right), shift(tip), shift(left)], look::PENNANT_SHADOW);
-        game.native_fill(batch, body, fill);
-        game.native_quad(batch, [left, right, tip, left], fill);
-    }
+    let body = pennant_body(game, batch, at, scale, if backgrounds { Some(fill) } else { None });
     let centre = [body[0] + body[2] * 0.5, body[1] + body[3] * 0.5];
     if skull {
         draw_skull(game, batch, centre, body[2] * 0.7);
@@ -929,6 +925,77 @@ fn draw_pennant(
     let first = batch.vertices.len();
     game.map_text(batch, letter, origin, color, true);
     batch.scale_since(first, origin[0], origin[1], look::PENNANT_FONT, look::PENNANT_FONT);
+}
+
+/// A world's ores file: `ores/<world's hash>.txt` in the map's folder.
+fn ores_path(game: &Game<'_>, world: &str) -> std::path::PathBuf {
+    let hash = world.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+    game.native_data_dir(runtime::MOD_ID).join("ores").join(format!("{hash:016x}.txt"))
+}
+
+fn write_ores(game: &Game<'_>, world: &str, text: &str) -> std::io::Result<()> {
+    let path = ores_path(game, world);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let partial = path.with_extension("txt.partial");
+    std::fs::write(&partial, text)?;
+    std::fs::rename(partial, path)
+}
+
+/// The ores you saw on the world map: a small item icon per kind per chunk, the kinds the menu
+/// chose.
+fn draw_ores(game: &Game<'_>, batch: &mut HudBatch, state: &State, view: &View, rect: [f32; 4]) {
+    if state.ore_filter.as_deref() == Some("") {
+        return;
+    }
+    for seen in ::map::ores::seen(view.dimension) {
+        if state.ore_filter.as_deref().is_some_and(|k| k != seen.kind) {
+            continue;
+        }
+        let at = world_screen(view, rect, [f64::from(seen.at[0]) + 0.5, f64::from(seen.at[2]) + 0.5]);
+        if !inside(at, rect) {
+            continue;
+        }
+        let side = look::ORE_ICON;
+        let _ = game.native_item(batch, &seen.kind, [at[0] - side * 0.5, at[1] - side * 0.5], side);
+    }
+}
+
+/// The pennant's shape at `at` in `fill` with its drop shadow (none: only where it goes); its body.
+fn pennant_body(game: &Game<'_>, batch: &mut HudBatch, at: [f32; 2], scale: f32, fill: Option<u32>) -> [f32; 4] {
+    let (body, [left, right, tip]) = look::pennant(at, scale);
+    if let Some(fill) = fill {
+        let o = look::PENNANT_SHADOW_OFFSET * scale;
+        let shift = |p: [f32; 2]| [p[0] + o, p[1] + o];
+        game.native_fill(batch, [body[0] + o, body[1] + o, body[2], body[3]], look::PENNANT_SHADOW);
+        game.native_quad(batch, [shift(left), shift(right), shift(tip), shift(left)], look::PENNANT_SHADOW);
+        game.native_fill(batch, body, fill);
+        game.native_quad(batch, [left, right, tip, left], fill);
+    }
+    body
+}
+
+/// A place the server keeps (a bed, a pet, a site: `places.rs`) on the world map: the waypoints'
+/// pennant in its owner's colour, holding the place's item.
+fn draw_place_pennant(game: &Game<'_>, batch: &mut HudBatch, view: &View, rect: [f32; 4], place: &::map::places::Place, colour: u32, scale: f32) {
+    let at = world_screen(view, rect, [f64::from(place.at[0]) + 0.5, f64::from(place.at[2]) + 0.5]);
+    if !inside(at, rect) {
+        return;
+    }
+    let body = pennant_body(game, batch, at, scale.max(0.25), Some(0xff00_0000 | colour));
+    let side = (body[2] * 0.8).round();
+    let _ = game.native_item(batch, &place.icon, [body[0] + (body[2] - side) * 0.5, body[1] + (body[3] - side) * 0.5], side);
+}
+
+/// A place on the minimap: the waypoints' square in its owner's colour, holding the place's item,
+/// clamped onto the frame when out of range.
+fn draw_place_square(game: &Game<'_>, batch: &mut HudBatch, view: &View, map: [f32; 4], round: bool, alpha: u32, place: &::map::places::Place, colour: u32) {
+    let at = world_screen(view, map, [f64::from(place.at[0]) + 0.5, f64::from(place.at[2]) + 0.5]);
+    let square = look::waypoint_square(map, round, at);
+    game.native_fill(batch, square, (alpha << 24) | (colour & 0x00ff_ffff));
+    let side = (square[2] - 2.).max(4.);
+    let _ = game.native_item(batch, &place.icon, [square[0] + (square[2] - side) * 0.5, square[1] + (square[3] - side) * 0.5], side);
 }
 
 fn draw_portal_marker(
@@ -1216,6 +1283,7 @@ fn perform_menu(game: &Game<'_>, state: &mut State, menu: Menu, action: MenuActi
     state.menu = None;
     match action {
         MenuAction::ExportPng => export_map_png(game,state,menu.dimension),
+        MenuAction::Ores => state.ore_filter = next_ore_filter(state.ore_filter.as_deref(), &::map::ores::kinds()),
         MenuAction::Waypoint => {
             let target = Target {
                 dimension: menu.dimension,
@@ -1394,7 +1462,33 @@ fn menu_rows(game: &Game<'_>, state: &State, menu: Menu, player: &crate::game::n
     }
     // Export has no other door; the waypoint list has its key (N), so it isn't here.
     rows.push(act("export_png", MenuAction::ExportPng));
+    // Which ores you saw show: all, one kind, none (only once there are any).
+    if !::map::ores::kinds().is_empty() {
+        let which = match state.ore_filter.as_deref() {
+            None => ui("ores_all"),
+            Some("") => ui("ores_none"),
+            Some(kind) => item_name(kind),
+        };
+        rows.push(MenuRow { label: format!("{}: {which}", ui("ores")), action: Some(MenuAction::Ores), key: None });
+    }
     rows
+}
+
+/// An item's name in the game's language (`block.minecraft.diamond_ore`), its id when it has none.
+fn item_name(id: &str) -> String {
+    let (ns, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    let key = format!("block.{ns}.{path}");
+    let text = horizon_client::lang::get_or(&key, "");
+    if text.is_empty() { path.replace('_', " ") } else { text }
+}
+
+/// The next ore choice: all, then each kind seen, then none, then all again.
+fn next_ore_filter(now: Option<&str>, kinds: &[String]) -> Option<String> {
+    match now {
+        None => Some(kinds.first().cloned().unwrap_or_default()),
+        Some("") => None,
+        Some(kind) => Some(kinds.iter().skip_while(|k| k.as_str() != kind).nth(1).cloned().unwrap_or_default()),
+    }
 }
 
 fn menu_layout(size: [f32; 2], menu: Menu, rows: usize) -> ([f32; 4], [f32; 4], Vec<[f32; 4]>) {
@@ -2741,8 +2835,24 @@ pub(super) fn frame(game: &mut Game<'_>, elapsed: Duration) {
         }
     }
     state.portals = controller.maps.portals();
+    // New ores seen are written now and then, not each frame.
+    {
+        static LAST: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if last.is_none_or(|t| t.elapsed() > Duration::from_secs(30)) {
+            *last = Some(Instant::now());
+            if !state.world.is_empty() && let Some(text) = ::map::ores::to_text() {
+                let _ = write_ores(game, &state.world, &text);
+            }
+        }
+    }
     let world = waypoint_identity(&identity).unwrap_or_default();
     if state.world != world {
+        // Ores you saw are kept per world: the old world's go to its file, the new one's come back.
+        if !state.world.is_empty() && let Some(text) = ::map::ores::to_text() {
+            let _ = write_ores(game, &state.world, &text);
+        }
+        ::map::ores::load(&std::fs::read_to_string(ores_path(game, &world)).unwrap_or_default());
         controller.clear_temporary_waypoints(&state.world);
         let next = state.session + 1;
         if let Err(error) = ::map::radar::load_rules(&game.native_data_dir(runtime::MOD_ID), false) {
@@ -4074,6 +4184,10 @@ fn draw_minimap_waypoints(
             draw_minimap_point(game, batch, view, map, round, alpha, &waypoint, &friend_text(&waypoint), fill);
         }
     }
+    // Beds, pets and sites (`places.rs`), in their owner's colour.
+    for (owner, place) in ::map::points::places(view.dimension) {
+        draw_place_square(game, batch, view, map, round, alpha, &place, ::map::team_view::colour(&owner));
+    }
 }
 
 /// One waypoint on the minimap: a square of its colour with its text, clamped onto the frame
@@ -5362,6 +5476,17 @@ fn draw(
             let scale = game.map_number("world_waypoint_symbol_scale").unwrap_or(1.) as f32;
             for (_, waypoint) in ::map::points::friends(frame.view.dimension, ::map::team_view::colour) {
                 draw_pennant(game, batch, &frame.view, rect, &waypoint, &friend_text(&waypoint), scale, 0xff00_0000 | waypoint.color);
+            }
+        }
+        // Ores you saw (`ores.rs`), under every pennant.
+        if large {
+            draw_ores(game, batch, state, &frame.view, rect);
+        }
+        // Beds, pets and sites (`places.rs`), in their owner's colour.
+        if large && game.map_option("world_map_waypoints") != Some(0) {
+            let scale = game.map_number("world_waypoint_symbol_scale").unwrap_or(1.) as f32;
+            for (owner, place) in ::map::points::places(frame.view.dimension) {
+                draw_place_pennant(game, batch, &frame.view, rect, &place, ::map::team_view::colour(&owner), scale);
             }
         }
         if large {

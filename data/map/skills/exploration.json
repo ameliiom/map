@@ -1,0 +1,10 @@
+{
+  "extends": "skills:exploration",
+  "sources": [
+    {
+      "stat": "minecraft:custom",
+      "of": "map:discoveries",
+      "xp": 40
+    }
+  ]
+}

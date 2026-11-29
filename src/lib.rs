@@ -10,6 +10,8 @@ mod kit;
 use ::kit;
 pub mod ground;
 pub mod light;
+pub mod ores;
+pub mod places;
 pub mod points;
 pub mod look;
 pub mod marks;
@@ -74,6 +76,10 @@ impl Hooks for Mod {
         });
     }
     fn register(&self, r: &mut dyn Registrar, cx: &RegistrationContext) {
+        // Sites found: Skills' Exploration tree earns from it (data/map/skills/exploration.json).
+        if let Err(e) = r.register_custom_stat(places::DISCOVERIES) {
+            eprintln!("[map] declaring statistic {}: {e}", places::DISCOVERIES);
+        }
         let mut preferences = legacy_preferences(cx);
         for (key, button) in runtime::SDK_SETTING_ROWS {
             if let Ok(Some(raw)) = cx.setting(runtime::MOD_ID, key) {
@@ -358,8 +364,15 @@ impl Hooks for Mod {
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         if matches!(event.phase, ServerTickPhase::ServerTickEnd { .. }) {
             ground::server_tick(host);
+            places::server_tick(host);
             ground::points_tick(host);
         }
+    }
+
+    /// A tamed pet died: its place leaves both maps (`places.rs`).
+    fn living_death(&self, host: &mut dyn ServerHost, event: &mut LivingDeathEvent<'_>) -> Flow {
+        places::pet_died(host, event.entity);
+        Flow::Continue
     }
 
     /// A player's file is read from the world's `players/data`: the world's shared ground loads.
@@ -380,6 +393,7 @@ impl Hooks for Mod {
         marks::tick(host);
         ground::client_tick(host);
         points::client_tick(host);
+        ores::client_tick(host);
     }
 
     fn client_packet(&self, _: &mut dyn ClientHost, event: &mut ClientPacketEvent<'_>) {
