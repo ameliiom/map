@@ -369,12 +369,6 @@ impl Hooks for Mod {
         }
     }
 
-    /// A tamed pet died: its place leaves both maps (`places.rs`).
-    fn living_death(&self, host: &mut dyn ServerHost, event: &mut LivingDeathEvent<'_>) -> Flow {
-        places::pet_died(host, event.entity);
-        Flow::Continue
-    }
-
     /// A player's file is read from the world's `players/data`: the world's shared ground loads.
     fn player_load_from_file(&self, _: &mut dyn ServerHost, event: &mut PlayerLoadFromFileEvent<'_>) {
         ground::world(event.directory, event.player);

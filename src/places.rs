@@ -23,6 +23,9 @@ const EVERY: u64 = 20;
 const PET_REACH: f64 = 48.0;
 /// A pet's spot is written again only when it moved this far (blocks): no churn while it walks.
 const PET_MOVED: i32 = 8;
+/// A kept pet this close to a player (blocks) that isn't there any more has left (died, despawned,
+/// or walked off: then it is kept again where it is seen next).
+const PET_GONE: i32 = 24;
 /// A second entry of one kind of site this close (blocks) is the same site.
 const SAME_SITE: i32 = 160;
 
@@ -193,12 +196,16 @@ pub fn server_tick(host: &mut dyn ServerHost) {
             pets.push((owner, e, place));
         }
         let site = site_at(read, level, block(at));
+        let mut here = Vec::new();
         for (owner, e, place) in pets {
             let Some(id) = e.uuid(host) else { continue };
             let id = format!("{id:032x}");
             let owner_name = crate::kit::players::by_uuid(&*host, owner).and_then(|o| o.name(&*host)).unwrap_or_default();
             crate::ground::POINTS.with(|store| store.move_place(owner, &owner_name, &place, &id, PET_MOVED));
+            here.push(id);
         }
+        // Pets kept close to this player that aren't here any more go.
+        crate::ground::POINTS.with(|store| store.sweep_pets(dimension, block(at), PET_GONE, &here));
         // A site entered.
         if let Some(structure) = site {
             let place = Place {
@@ -222,16 +229,6 @@ pub fn server_tick(host: &mut dyn ServerHost) {
             let _ = p.award_stat(host, StatType::Custom, &stat, 1);
         }
     }
-}
-
-/// A pet died: its place goes (wherever it was last seen).
-pub fn pet_died(host: &mut dyn ServerHost, id: impl TryInto<u32>) {
-    let read: &dyn Host = &*host;
-    let Some(entity) = id.try_into().ok().and_then(|id| read.entity(id)) else { return };
-    let Some(owner) = read.living(entity).and_then(|l| l.owner(read)) else { return };
-    let Some(id) = entity.uuid(host) else { return };
-    let prefix = format!("p|{id:032x}|");
-    crate::ground::POINTS.with(|store| store.set_place(owner, "", &prefix, None));
 }
 
 #[cfg(test)]
@@ -309,5 +306,27 @@ mod store_tests {
         assert_eq!(first.len(), 1);
         assert_eq!(moved.iter().filter(|(_, c)| c.alive).count(), 1);
         assert_eq!(moved.iter().filter(|(_, c)| !c.alive).count(), 1, "the old spot goes");
+    }
+}
+
+#[cfg(test)]
+mod sweep_tests {
+    use super::*;
+    use crate::points::Points;
+
+    #[test]
+    fn a_pet_not_where_it_was_kept_goes() {
+        let mut store = Points::default();
+        let pet = Place { kind: Kind::Pet, dimension: Dimension::Overworld, at: [100, 64, 100], icon: "minecraft:wolf_spawn_egg".into(), name: "Rex".into() };
+        store.move_place(7, "Ann", &pet, "aa", PET_MOVED);
+        let (_, seq) = store.pending(8, 16);
+        store.sent(8, seq);
+        store.sweep_pets(Dimension::Overworld, [0, 64, 0], PET_GONE, &[]);
+        assert!(store.pending(8, 16).0.is_empty(), "far from it: kept");
+        store.sweep_pets(Dimension::Overworld, [110, 64, 95], PET_GONE, &["aa".into()]);
+        assert!(store.pending(8, 16).0.is_empty(), "there: kept");
+        store.sweep_pets(Dimension::Overworld, [110, 64, 95], PET_GONE, &[]);
+        let gone = store.pending(8, 16).0;
+        assert!(gone.len() == 1 && !gone[0].1.alive, "close and not there: gone");
     }
 }

@@ -193,6 +193,26 @@ impl Points {
         }
     }
 
+    /// Kept pets in `dimension` within `reach` blocks of `at` (across) whose id isn't in `here`:
+    /// a player stands there and they are not, so they go.
+    pub fn sweep_pets(&mut self, dimension: Dimension, at: [i32; 3], reach: i32, here: &[String]) {
+        let gone: Vec<(u128, String)> = self
+            .entries
+            .iter()
+            .filter(|((_, t), e)| e.alive && t.starts_with("p|"))
+            .filter_map(|((owner, t), _)| {
+                let place = crate::places::decode(t)?;
+                let id = t.split('|').nth(1)?;
+                let near = place.dimension == dimension && (place.at[0] - at[0]).abs() <= reach && (place.at[2] - at[2]).abs() <= reach;
+                (near && !here.iter().any(|h| h == id)).then(|| (*owner, t.clone()))
+            })
+            .collect();
+        for (owner, text) in gone {
+            let name = self.entries.get(&(owner, text.clone())).map(|e| e.owner.clone()).unwrap_or_default();
+            self.touch((owner, text), &name, false);
+        }
+    }
+
     /// `finder` entered the site `place`: true when it is new (no site of its structure kept within
     /// `same` blocks), and then it is kept for everyone.
     pub fn discover(&mut self, place: &crate::places::Place, finder: &str, same: i32) -> bool {
