@@ -39,10 +39,10 @@ fn on_map_key(
         return;
     };
     if game.mod_screen() == Some(runtime::MOD_ID) {
-        // One meaning per key: M and N open their screen, or close it when it is the one open
-        // (client.rs decides); R makes a waypoint in the world only, never at the map's pointer.
+        // One meaning per key: M and N open their screen, or close it when it is the one open;
+        // R makes a waypoint in the world only, never at the map's pointer.
         if request != runtime::ScreenRequest::Create {
-            runtime::request_screen(request);
+            crate::game::reworked_maps::key_in_screen(request);
         }
         return;
     }

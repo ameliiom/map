@@ -943,18 +943,21 @@ fn write_ores(game: &Game<'_>, world: &str, text: &str) -> std::io::Result<()> {
     std::fs::rename(partial, path)
 }
 
-/// The ores you saw on the world map: a small item icon per kind per chunk, the kinds the menu
-/// chose.
+/// The ores you saw on the world map, the kinds the menu chose: a small item icon, one per patch
+/// of screen (`look::ORE_CELL`), the patch's rarest ore, so the map stays readable at any zoom.
 fn draw_ores(game: &Game<'_>, batch: &mut HudBatch, state: &State, view: &View, rect: [f32; 4]) {
     if state.ore_filter.as_deref() == Some("") {
         return;
     }
-    for seen in ::map::ores::seen(view.dimension) {
-        if state.ore_filter.as_deref().is_some_and(|k| k != seen.kind) {
-            continue;
-        }
+    let mut seen: Vec<_> = ::map::ores::seen(view.dimension)
+        .into_iter()
+        .filter(|s| state.ore_filter.as_deref().is_none_or(|k| k == s.kind))
+        .collect();
+    seen.sort_by_key(|s| ::map::ores::rarity(&s.kind));
+    let mut taken = std::collections::BTreeSet::new();
+    for seen in seen {
         let at = world_screen(view, rect, [f64::from(seen.at[0]) + 0.5, f64::from(seen.at[2]) + 0.5]);
-        if !inside(at, rect) {
+        if !inside(at, rect) || !taken.insert(((at[0] / look::ORE_CELL) as i32, (at[1] / look::ORE_CELL) as i32)) {
             continue;
         }
         let side = look::ORE_ICON;
@@ -2808,14 +2811,7 @@ pub(super) fn frame(game: &mut Game<'_>, elapsed: Duration) {
         };
         // The key helper opens the screen; this side only chooses its mode.
         if game.mod_screen() == Some(runtime::MOD_ID) {
-            if state.mode == desired
-                && matches!(request, runtime::ScreenRequest::Map | runtime::ScreenRequest::Waypoints)
-            {
-                // The key of the screen that is open closes it, as the game's own keys do.
-                state.close = true;
-            } else {
-                state.mode = desired;
-            }
+            state.mode = desired;
             state.slime_preview = request == runtime::ScreenRequest::Slime;
             if state.slime_preview && state.slime_seed.is_none() {
                 state.notice = Some((tr("Slime chunks require a known seed", "Для карты слизи нужен сид мира",
@@ -7076,6 +7072,24 @@ fn edit_waypoint(state: &mut State, key: u64) {
 /// R in the world: the waypoint is made where you stand at once, with the form's defaults (its
 /// name, colour and set) and saved as the form saves; the game's action bar says so. The list (N)
 /// edits it.
+/// M or N pressed while the Map screen is open: the key of the view showing closes it, as the
+/// game's own keys do; the other key switches to its view. Decided here, at the press, so a press
+/// that opened the screen is never taken for one that closes it.
+pub(super) fn key_in_screen(request: runtime::ScreenRequest) {
+    let mut state = state();
+    let showing = match request {
+        runtime::ScreenRequest::Map => state.mode == Mode::Map,
+        runtime::ScreenRequest::Waypoints => state.mode == Mode::Waypoints,
+        _ => false,
+    };
+    if showing {
+        state.close = true;
+    } else {
+        drop(state);
+        runtime::request_screen(request);
+    }
+}
+
 pub(super) fn create_waypoint_now(game: &mut Game<'_>) {
     let Some(player) = game.native_player() else { return };
     let target = Target {

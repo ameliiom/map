@@ -96,6 +96,8 @@ pub const MENU_HOVER: u32 = 0x30FF_FFFF;
 pub const MENU_ROW_HEIGHT: f32 = 10.0;
 /// An ore's icon on the world map: smaller than a slot's, as a map mark.
 pub const ORE_ICON: f32 = 8.0;
+/// One ore icon per square of this side on screen: three icons apart.
+pub const ORE_CELL: f32 = 24.0;
 pub const MENU_WIDTH: f32 = 156.0;
 pub const MENU_LINE: f32 = 1.0;
 

@@ -36,6 +36,12 @@ pub fn kind_of(block: &str) -> Option<String> {
     Some(block.replace("deepslate_", ""))
 }
 
+/// How rare a kind is, rarest 0: where icons would crowd, the rarest shows.
+pub fn rarity(kind: &str) -> u8 {
+    const ORDER: [&str; 10] = ["ancient_debris", "diamond", "emerald", "gold", "lapis", "redstone", "iron", "copper", "quartz", "coal"];
+    ORDER.iter().position(|o| kind.contains(o)).map_or(u8::MAX, |i| i as u8)
+}
+
 /// One kind of ore seen in one chunk: where to draw it (the first spot seen) and how many.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
@@ -207,6 +213,14 @@ mod tests {
         assert_eq!(kind_of("minecraft:nether_gold_ore").as_deref(), Some("minecraft:nether_gold_ore"));
         assert_eq!(kind_of("minecraft:ancient_debris").as_deref(), Some("minecraft:ancient_debris"));
         assert_eq!(kind_of("minecraft:stone"), None);
+    }
+
+    #[test]
+    fn the_rarest_comes_first() {
+        assert!(rarity("minecraft:diamond_ore") < rarity("minecraft:iron_ore"));
+        assert!(rarity("minecraft:ancient_debris") < rarity("minecraft:diamond_ore"));
+        assert_eq!(rarity("minecraft:nether_gold_ore"), rarity("minecraft:gold_ore"));
+        assert!(rarity("minecraft:coal_ore") < rarity("mod:strange_ore"));
     }
 
     #[test]
